@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>卡拉 OK 分離工作站</title>
+<link rel="stylesheet" href="/static/styles.css?v=3" />
+</head>
+<body>
+<div class="app">
+
+  <aside class="rail">
+    <div class="brand">
+      <div class="logo">♪</div>
+      <div>
+        <h1>卡拉 OK 分離</h1>
+        <p>Vocal Split Studio</p>
+      </div>
+    </div>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*,audio/*" multiple hidden />
+      <span class="drop-icon">＋</span>
+      <strong>拖入影音檔或點擊上傳</strong>
+      <small>MP4 / MOV / MKV / MP3 / WAV / FLAC / M4A …</small>
+    </label>
+
+    <div class="rail-head">
+      <span>曲庫</span>
+      <button class="mini" id="refresh" title="重新整理">↻</button>
+    </div>
+    <div class="songlist" id="songlist"></div>
+
+    <div class="engine" id="engine"></div>
+  </aside>
+
+  <main class="stage">
+    <div class="empty" id="empty">
+      <div class="empty-inner">
+        <h2>上傳一首歌，把它拆開</h2>
+        <p>AI 會把音軌分離成「人聲」與「伴奏」，並自動做成卡拉 OK 左右聲道：<br />
+           <b>左聲道 = 伴奏</b>　<b>右聲道 = 人聲</b></p>
+        <ul class="flow">
+          <li><i>1</i> 上傳影音檔</li>
+          <li><i>2</i> AI 分離人聲 / 伴奏</li>
+          <li><i>3</i> 卡拉 OK 播放與匯出</li>
+        </ul>
+      </div>
+    </div>
+
+    <section class="player" id="player" hidden>
+      <header class="phead">
+        <div class="ptitle">
+          <h2 id="p-title">—</h2>
+          <p id="p-sub"></p>
+        </div>
+        <div class="pactions">
+          <span class="badge" id="p-badge"></span>
+          <button class="mini danger" id="p-delete" title="刪除歌曲">🗑</button>
+        </div>
+      </header>
+
+      <div class="wavewrap" id="wavewrap">
+        <canvas id="wave" height="96"></canvas>
+        <div class="playhead" id="playhead"></div>
+      </div>
+
+      <div class="timebar">
+        <span id="t-cur">0:00</span>
+        <span id="t-dur">0:00</span>
+      </div>
+
+      <div class="transport">
+        <button class="round" id="btn-back" title="倒退 5 秒">⟲</button>
+        <button class="round big" id="btn-play" title="播放 / 暫停">▶</button>
+        <button class="round" id="btn-fwd" title="前進 5 秒">⟳</button>
+
+        <div class="modes" id="modes">
+          <button data-mode="karaoke" class="on">卡拉 OK（L 伴奏｜R 人聲）</button>
+          <button data-mode="inst">純伴奏</button>
+          <button data-mode="guide">導唱（人聲＋伴奏）</button>
+        </div>
+      </div>
+      <p class="chanhint" id="chanhint">現在：左聲道 = 伴奏　右聲道 = 人聲（耳機聽會偏一邊，接卡拉 OK 擴大機才正常）</p>
+
+      <div class="faders">
+        <div class="fader">
+          <label>伴奏 <output id="out-inst">100%</output></label>
+          <input type="range" id="f-inst" min="0" max="150" value="100" />
+        </div>
+        <div class="fader">
+          <label>人聲 <output id="out-voc">100%</output></label>
+          <input type="range" id="f-voc" min="0" max="150" value="100" />
+        </div>
+        <div class="keys">
+          <label>KEY</label>
+          <button class="mini" id="key-down">−</button>
+          <span id="key-val">0</span>
+          <button class="mini" id="key-up">＋</button>
+          <button class="mini ghost" id="key-reset">歸零</button>
+        </div>
+      </div>
+
+      <div class="panels">
+        <div class="card" id="card-split">
+          <h3>分離設定</h3>
+          <p class="hint" id="split-hint">AI 分離需要先下載模型（首次約 50–70 MB）。</p>
+          <div class="row">
+            <select id="model"></select>
+          </div>
+          <div class="row">
+            <button class="primary" id="btn-ai">AI 高品質分離</button>
+            <button class="ghost" id="btn-fast">快速分離</button>
+          </div>
+        </div>
+
+        <div class="card" id="card-export">
+          <h3>匯出</h3>
+          <div class="checks">
+            <label><input type="checkbox" value="instrumental" checked /> 伴奏</label>
+            <label><input type="checkbox" value="vocals" checked /> 導唱人聲</label>
+            <label><input type="checkbox" value="karaoke" checked /> 卡拉 OK 左右聲道</label>
+            <label><input type="checkbox" value="mix" checked /> 導唱混音</label>
+            <label><input type="checkbox" value="original" checked /> 原曲</label>
+            <label><input type="checkbox" value="lyrics" /> 歌詞</label>
+          </div>
+          <div class="row">
+            <button class="primary" id="btn-zip">下載 ZIP</button>
+          </div>
+          <div class="row pathrow">
+            <input type="text" id="dest" placeholder="存檔資料夾（留空＝音樂\\KaraokeSplit）" />
+            <button class="ghost" id="btn-save">存到資料夾</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card lyrics">
+        <h3>歌詞（LRC／純文字）</h3>
+        <textarea id="lyrics" placeholder="[00:12.34] 第一句歌詞&#10;[00:16.00] 第二句歌詞"></textarea>
+        <div class="row"><button class="ghost" id="btn-lyrics">儲存歌詞</button></div>
+      </div>
+    </section>
+
+    <section class="jobcard" id="jobcard" hidden>
+      <div class="jobtop">
+        <span id="job-label">處理中</span>
+        <span id="job-pct">0%</span>
+      </div>
+      <div class="bar"><i id="job-bar"></i></div>
+      <p id="job-step" class="hint"></p>
+      <pre id="job-log" class="joblog"></pre>
+    </section>
+  </main>
+</div>
+
+<video id="video" class="bgvideo" hidden playsinline></video>
+<script src="/static/app.js?v=3"></script>
+</body>
+</html>
