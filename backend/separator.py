@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, media
+from . import config, devices, media
 
 # 可選的 AI 模型：key -> (檔名, 顯示名稱, 說明)
 AI_MODELS: dict[str, tuple[str, str, str]] = {
@@ -91,21 +91,19 @@ def ai_available() -> bool:
 
 def status() -> dict:
     available = ai_available()
-    try:
-        import onnxruntime as ort  # type: ignore
-
-        providers = list(ort.get_available_providers())
-    except Exception:  # noqa: BLE001
-        providers = []
-
-    # 目前實際使用 CPU 推論：DirectML 在舊顯卡（Kepler + 2016 驅動）會在第一個運算節點失敗，
-    # CUDA 則需要支援 sm_37+ 的顯示卡與新版驅動。
-    device = "CPU"
+    info = devices.detect()
     return {
         "ai_available": available,
         "engine": "audio-separator (UVR MDX-Net ONNX)" if available else "內建頻譜分離",
-        "device": device,
-        "providers": providers,
+        "device": {"cuda": "CUDA", "dml": "DirectML", "cpu": "CPU"}[info["kind"]],
+        "device_kind": info["kind"],
+        "device_name": info["name"],
+        "device_reason": info["reason"],
+        "device_forced": info["forced"],
+        "vram_mb": info["vram_mb"],
+        "torch": info["torch"],
+        "providers": info["providers"],
+        "install_hint": devices.install_hint(),
         "models": [
             {"key": k, "filename": v[0], "name": v[1], "desc": v[2],
              "downloaded": (config.MODELS_DIR / v[0]).exists()}
@@ -168,16 +166,36 @@ def _get_separator(model_path: Path, out_dir: Path, log):
             "可改用「快速分離」模式，或依 README 安裝後再試。"
         )
 
+    device = devices.detect()
     kwargs = {
         "log_level": logging.WARNING,
         "model_file_dir": str(config.MODELS_DIR),
         "output_dir": str(out_dir),
     }
-    try:
-        sep = Sep(**kwargs)
-    except TypeError:
-        kwargs.pop("output_dir", None)
-        sep = Sep(**kwargs)
+    kwargs.update(devices.separation_options())
+
+    log(f"運算裝置：{devices.summary_line()}")
+    if device["kind"] == "cpu" and devices.install_hint()["needed"]:
+        log(devices.install_hint()["text"])
+
+    sep = None
+    while True:
+        try:
+            sep = Sep(**kwargs)
+            break
+        except TypeError as exc:
+            # 舊版 audio-separator 不認識某些參數：逐項移除後重試
+            removed = False
+            for key in ("use_native_fp16", "use_autocast", "use_directml",
+                        "mdx_params", "output_dir"):
+                if key in kwargs:
+                    kwargs.pop(key)
+                    removed = True
+                    break
+            if not removed:
+                raise SeparationError(f"建立分離器失敗：{exc}") from exc
+
+    _configure_instance_device(sep, device, log)
 
     log("載入 AI 模型（第一次約需 30 秒）…")
     try:
@@ -187,6 +205,19 @@ def _get_separator(model_path: Path, out_dir: Path, log):
     _instances[model_path.name] = sep
     log("模型載入完成")
     return sep
+
+
+def _configure_instance_device(sep, device: dict, log) -> None:
+    """把分離器實際使用的裝置與 ONNX provider 記錄下來（不同版本屬性不同）。"""
+    try:
+        used_device = getattr(sep, "torch_device", None)
+        used_provider = getattr(sep, "onnx_execution_provider", None)
+        if used_device is not None:
+            log(f"分離器裝置：{used_device}，ONNX provider：{used_provider or '預設'}")
+        if device["kind"] != "cpu" and used_device is not None and str(used_device) == "cpu":
+            log("警告：雖然偵測到 GPU，但分離器退回了 CPU，請確認驅動與套件版本。")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 class _ProgressTqdm:

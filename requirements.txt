@@ -1,9 +1,11 @@
+# 基礎依賴（不含 PyTorch／ONNX Runtime，那個由 scripts/install.ps1 依顯卡決定）
 fastapi
 uvicorn[standard]
 python-multipart
 numpy
 scipy
 soundfile
-onnxruntime
-audio-separator[cpu]
 audioread
+
+# AI 分離引擎本身（會連帶安裝預設的 CPU 版 torch）
+audio-separator

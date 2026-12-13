@@ -25,6 +25,7 @@
 1. 安裝 [Python 3.12](https://www.python.org/downloads/) 與 [FFmpeg](https://www.gyan.dev/ffmpeg/builds/)（需在 PATH 中）
 2. 雙擊 `start.bat`
    - 首次會自動建立虛擬環境並安裝套件（含 AI 分離引擎，約 10–20 分鐘）
+   - **會自動偵測顯示卡：有 NVIDIA 顯卡就裝 CUDA 版，沒有就裝 CPU 版**
    - 之後會自動開啟 <http://127.0.0.1:8770>
 
 ### 手動
@@ -34,7 +35,7 @@ python -m venv venv
 venv\Scripts\activate          # Windows
 # source venv/bin/activate     # macOS / Linux
 
-pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 python server.py --port 8770
 ```
 
@@ -42,6 +43,7 @@ python server.py --port 8770
 | --- | --- |
 | `start.bat` | 啟動（已在執行則直接開瀏覽器） |
 | `stop.bat` | 關閉佔用 8770 的服務 |
+| `scripts\install.ps1` | 重裝／修復套件（自動選 CPU 或 GPU） |
 
 ---
 
@@ -103,27 +105,57 @@ AI 分離約 **0.09× 實時**（純 CPU、2 核心）。有 GPU 時會快上數
 
 ## GPU 加速
 
-程式會自動偵測：`torch.cuda.is_available()` 成立時，audio-separator 會把推論搬到 GPU，
-側欄與 `/api/system` 的 `device` 欄位也會顯示目前使用的裝置。
+**裝在任何一台 PC 上都會自動判斷能不能用 GPU**，不需要手改程式。
 
-換成支援 CUDA 的顯卡（GTX 10 系列以上）後：
+### 一鍵安裝（推薦）
 
 ```powershell
-# 1) 更新 NVIDIA 驅動（建議 535 以上）
-# 2) 換成 CUDA 版 PyTorch
-.\venv\Scripts\python.exe -m pip uninstall -y torch torchvision
-.\venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
-# 3) 換成 CUDA 版 onnxruntime
-.\venv\Scripts\python.exe -m pip uninstall -y onnxruntime onnxruntime-directml
-.\venv\Scripts\python.exe -m pip install onnxruntime-gpu
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
+
+腳本會：
+
+1. 用 `nvidia-smi`（舊驅動則改用 WMI）偵測顯示卡
+2. 有 NVIDIA 顯卡 → 安裝 CUDA 版 PyTorch + `onnxruntime-gpu`
+3. 沒偵測到 → 安裝 CPU 版（不影響功能，只是慢）
+4. 最後印出實際可用的裝置與 provider
+
+| 參數 | 用途 |
+| --- | --- |
+| （無） | 自動：有 NVIDIA 就 CUDA，否則 CPU |
+| `-CudaIndex cu124` | 指定 CUDA 版本（預設 `cu121`） |
+| `-DirectML` | AMD／Intel 或 CUDA 不可用時，改試 DX12 加速 |
+| `-Cpu` | 強制 CPU（例如 GPU 一直出錯時） |
+
+### 執行時的行為
+
+- 偵測順序：**CUDA → DirectML（選用）→ CPU**，任何一步失敗都會安全降級。
+- CUDA 模式會自動開啟 autocast，並依 VRAM 選 batch size：<4 GB → 1、4–8 GB → 2、≥8 GB → 4。
+- 側欄會顯示 `GPU · CUDA` / `GPU · DirectML` / `CPU` 徽章與顯卡名稱，可按「↻ 重新偵測」。
+- 想手動指定裝置（三種方式，優先序由高到低）：
+
+```powershell
+$env:KARAOKE_DEVICE = "cuda"   # 環境變數（cuda / dml / cpu）
+# 或 POST /api/device/preference  { "prefer": "dml" }
+# 或編輯 data/device.json：{ "prefer": "cpu" }
+```
+
+### 實測參考（同一張 2048×256 頻譜）
+
+| 裝置 | 每次推論 | 備註 |
+| --- | --- | --- |
+| CPU（2 核心 Pentium 3805U） | 約 27.6 秒 | 本專案預設回退路徑 |
+| CUDA（GTX 10 系列以上） | 通常 1–4 秒 | 依顯卡等級而定，約 5–15 倍 |
+| DirectML | 依驅動而定 | 新驅動＋足夠 VRAM 才穩定 |
 
 ### 已知不支援的情況
 
 | 路徑 | 結果 |
 | --- | --- |
 | Kepler 世代（如 GeForce 920M）＋ CUDA | ❌ PyTorch 2.x 不支援 sm_35，且舊驅動不足 |
-| DirectML（`onnxruntime-directml`） | ⚠️ session 可建立，但推論在第一個節點就 `E_FAIL`（VRAM／驅動限制）。可用 `tests/dml_check.py` 驗證 |
+| DirectML（`onnxruntime-directml`） | ⚠️ 舊驅動可能在第一個節點就 `E_FAIL`（VRAM／驅動限制）。可用 `tests/dml_check.py` 驗證 |
+
+> 這兩種情況程式都會自動退回 CPU，功能不受影響，只是速度較慢。
 
 ---
 
@@ -136,6 +168,7 @@ KaraokeSplit/
 ├─ requirements.txt
 ├─ backend/
 │  ├─ config.py            路徑與參數（分段秒數、取樣率、上傳上限）
+│  ├─ devices.py           運算裝置偵測（CUDA／DirectML／CPU）與參數選擇
 │  ├─ media.py             FFmpeg 抽音軌／波形／變調／卡拉 OK 混音／截圖
 │  ├─ separator.py         AI 分離（audio-separator）＋ 內建頻譜分離
 │  ├─ pipeline.py          prepare／separate／key／export 工作流程
@@ -143,6 +176,7 @@ KaraokeSplit/
 │  ├─ library.py           歌曲資料庫（data/songs/<id>/meta.json）
 │  └─ exporter.py          ZIP／資料夾匯出
 ├─ frontend/               介面（index.html / styles.css / app.js，Web Audio 雙軌播放）
+├─ scripts/install.ps1     依顯卡自動安裝 CPU／CUDA／DirectML 套件
 └─ data/                   songs/、models/、tmp/、exports/（皆不進版控）
 ```
 
@@ -173,7 +207,9 @@ KaraokeSplit/
 | `GET` | `/api/jobs/<jobId>` | 進度、步驟、日誌 |
 | `GET` | `/api/songs/<id>/export.zip?kinds=...` | 打包下載 |
 | `POST` | `/api/songs/<id>/export` | `{ "dest_dir": "D:\\我的歌", "kinds": [...] }` |
-| `GET` | `/api/system` | 引擎狀態、模型下載狀態、運算裝置 |
+| `GET` | `/api/system` | 引擎狀態、模型下載狀態、運算裝置（CUDA／DirectML／CPU） |
+| `POST` | `/api/device/refresh` | 重新偵測運算裝置 |
+| `POST` | `/api/device/preference` | `{ "prefer": "auto\|cuda\|dml\|cpu" }` |
 | `GET` | `/api/media/<id>/<path>` | 支援 HTTP Range 的音訊／影片串流 |
 
 ---
@@ -192,8 +228,11 @@ KaraokeSplit/
 .\venv\Scripts\python.exe tests\midtest.py "D:\path\song.mp3" 20 --models karaoke
 .\venv\Scripts\python.exe tests\quality.py "D:\path\song.mp3" 20
 
-# 確認 GPU（DirectML）是否真的可用
+# 確認 GPU（CUDA／DirectML）是否真的可用
 .\venv\Scripts\python.exe tests\dml_check.py
+
+# 檢查裝置偵測與環境變數覆寫
+.\venv\Scripts\python.exe tests\device_test.py
 ```
 
 ---

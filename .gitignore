@@ -3,11 +3,12 @@ venv/
 __pycache__/
 *.py[cod]
 
-# 執行期資料（歌曲、模型、暫存、匯出）
+# 執行期資料（歌曲、模型、暫存、匯出、裝置偏好）
 data/songs/
 data/models/
 data/tmp/
 data/exports/
+data/device.json
 data/*.log
 data/api_*.txt
 data/server*.log

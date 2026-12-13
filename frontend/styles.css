@@ -273,3 +273,41 @@ button.ghost:hover { background: rgba(255,255,255,0.11); }
 }
 
 .chanhint b { color: var(--amber); font-weight: 600; }
+
+/* ---------------------------------------------------------------- 運算裝置標籤 */
+
+.dev {
+  display: inline-block;
+  font-size: 9.5px;
+  letter-spacing: 1px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  margin-left: 5px;
+  vertical-align: 1px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.dev-cuda {
+  border-color: rgba(118, 185, 0, 0.55);
+  color: #9ee34a;
+  background: rgba(118, 185, 0, 0.12);
+}
+
+.dev-dml {
+  border-color: rgba(95, 224, 192, 0.55);
+  color: var(--mint);
+  background: rgba(95, 224, 192, 0.12);
+}
+
+.dev-cpu {
+  border-color: rgba(255, 182, 72, 0.4);
+  color: var(--amber);
+  background: rgba(255, 182, 72, 0.1);
+}
+
+.devname {
+  font-size: 10px;
+  color: var(--muted);
+}

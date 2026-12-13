@@ -13,6 +13,7 @@ const state = {
   lyricLines: [],
   pollTimer: null,
   jobTimer: null,
+  deviceKind: 'cpu',
 };
 
 /* ------------------------------------------------------------------ 音訊引擎 */
@@ -737,15 +738,52 @@ async function loadSystem() {
   if (models.length) select.value = sep.default_model || models[0].key;
 
   const engine = $('#engine');
+  const kind = sep.device_kind || 'cpu';
+  const kindLabel = { cuda: 'GPU · CUDA', dml: 'GPU · DirectML', cpu: 'CPU' }[kind] || 'CPU';
+  const deviceBadge = `<span class="dev dev-${kind}">${escapeHtml(kindLabel)}</span>`;
+  const deviceName = sep.device_name && kind !== 'cpu'
+    ? `<br><span class="devname">${escapeHtml(sep.device_name)}${sep.vram_mb ? ' · ' + sep.vram_mb + ' MB' : ''}</span>`
+    : '';
+  const hint = sep.install_hint || {};
+
   if (sep.ai_available) {
-    engine.innerHTML = `<b>AI 分離已就緒</b><br>${escapeHtml(sep.engine || '')}<br>模型：${models.filter((m) => m.downloaded).length}/${models.length} 已下載 · 運算：${escapeHtml(sep.device || 'CPU')}`;
+    engine.innerHTML = `<b>AI 分離已就緒</b> ${deviceBadge}${deviceName}`
+      + `<br>${escapeHtml(sep.engine || '')}`
+      + `<br>模型：${models.filter((m) => m.downloaded).length}/${models.length} 已下載`
+      + (hint.needed ? `<br><span class="warn">${escapeHtml(hint.text)}</span>` : '')
+      + `<br><button class="mini" data-act="refresh-device" title="重新偵測運算裝置">↻ 重新偵測</button>`;
   } else {
-    engine.innerHTML = `<span class="warn">AI 分離套件未安裝</span><br>目前只能用「快速分離」<br><small>依 README 安裝 audio-separator 後即可使用 AI</small>`;
+    engine.innerHTML = `<span class="warn">AI 分離套件未安裝</span><br>目前只能用「快速分離」`
+      + '<br><small>執行 scripts\\install.ps1 安裝後即可使用 AI</small>';
   }
+
+  const speedHint = {
+    cuda: 'GPU 加速已啟用，速度通常是 CPU 的 5–15 倍。',
+    dml: 'DirectML 加速已啟用（若出錯請改用 CPU 版）。',
+    cpu: '目前用 CPU 推論。若這台有 NVIDIA 顯卡，請執行 scripts\\install.ps1。',
+  }[kind];
   $('#split-hint').textContent = sep.ai_available
-    ? 'AI 分離使用 UVR MDX-Net 模型，首次會下載約 50–70 MB。'
+    ? `AI 分離使用 UVR MDX-Net 模型，首次會下載約 50–70 MB。${speedHint}`
     : '目前環境沒有 AI 分離套件，只能用快速（頻譜）分離。';
+
+  state.deviceKind = kind;
 }
+
+async function refreshDevice() {
+  try {
+    const res = await fetch('/api/device/refresh', { method: 'POST' });
+    const data = await res.json();
+    setJob('運算裝置：' + (data.name || data.kind), 1, data.reason || '');
+    await loadSystem();
+    setTimeout(hideJob, 2500);
+  } catch (err) {
+    setJob('重新偵測失敗', 0, String(err));
+  }
+}
+
+$('#engine').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="refresh-device"]')) refreshDevice();
+});
 
 /* ------------------------------------------------------------------ 歌詞列 */
 

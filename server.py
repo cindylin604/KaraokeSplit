@@ -14,7 +14,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, exporter, jobs, library, media, pipeline, separator  # noqa: F401
+from backend import config, devices, exporter, jobs, library, media, pipeline, separator  # noqa: F401
+
+APP_VERSION = "1.1.0"
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
@@ -47,14 +49,59 @@ def favicon() -> Response:
 
 @app.get("/api/system")
 def system_info() -> dict:
+    sep = separator.status()
+    device = devices.detect()
     return {
         "ok": True,
-        "separator": separator.status(),
+        "separator": sep,
+        "device": {
+            "kind": device["kind"],
+            "name": device["name"],
+            "reason": device["reason"],
+            "vram_mb": device["vram_mb"],
+            "providers": device["providers"],
+            "torch": device["torch"],
+            "forced": device["forced"],
+            "preference": devices.read_preference(),
+        },
         "model_dir": str(config.MODELS_DIR),
         "songs": len(library.list_songs()),
         "busy": jobs.busy(),
         "cpu": os.environ.get("PROCESSOR_IDENTIFIER", ""),
         "python": sys.version.split()[0],
+        "version": APP_VERSION,
+    }
+
+
+@app.post("/api/device/refresh")
+def device_refresh() -> dict:
+    """重新偵測運算裝置（裝了新驅動或套件後不用重啟）。"""
+    info = devices.refresh()
+    return {
+        "ok": True,
+        "kind": info["kind"],
+        "name": info["name"],
+        "reason": info["reason"],
+        "providers": info["providers"],
+    }
+
+
+@app.post("/api/device/preference")
+async def device_preference(request: Request) -> dict:
+    """設定裝置偏好：auto / cuda / dml / cpu（存到 data/device.json）。"""
+    body = await request.json() if (await request.body()) else {}
+    prefer = str(body.get("prefer") or "auto")
+    try:
+        devices.write_preference(prefer)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    info = devices.detect()
+    return {
+        "ok": True,
+        "preference": devices.read_preference(),
+        "kind": info["kind"],
+        "name": info["name"],
+        "reason": info["reason"],
     }
 
 

@@ -3,18 +3,11 @@ cd /d "%~dp0"
 set "PORT=8770"
 
 if not exist "venv\Scripts\python.exe" (
-  echo [1/3] Creating Python 3.12 virtual environment...
-  py -3.12 -m venv venv
+  echo [1/2] First run: creating Python 3.12 virtual environment and installing packages...
+  echo        This can take 10-25 minutes. GPU will be detected automatically.
+  powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\install.ps1"
   if errorlevel 1 (
-    echo Python 3.12 not found. Install via: winget install Python.Python.3.12
-    pause
-    exit /b 1
-  )
-  echo [2/3] Installing packages...
-  "venv\Scripts\python.exe" -m pip install --upgrade pip
-  "venv\Scripts\python.exe" -m pip install --retries 20 --timeout 120 -r requirements.txt
-  if errorlevel 1 (
-    echo Package installation failed.
+    echo Installation failed. See the messages above.
     pause
     exit /b 1
   )
@@ -28,7 +21,7 @@ if not errorlevel 1 (
   exit /b 0
 )
 
-echo [3/3] Starting KaraokeSplit on http://127.0.0.1:%PORT%
+echo [2/2] Starting KaraokeSplit on http://127.0.0.1:%PORT%
 "venv\Scripts\python.exe" server.py --port %PORT% --host 127.0.0.1 --open
 if errorlevel 1 (
   echo Server stopped or failed to start.
