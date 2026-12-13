@@ -14,6 +14,9 @@ EXPORT_KINDS = {
     "vocals": ("導唱人聲", "vocals.mp3"),
     "karaoke": ("卡拉OK左右聲道", "karaoke.mp3"),
     "mix": ("導唱混音", "mix.mp3"),
+    "karaoke_mp4": ("卡拉OK影片", "karaoke.mp4"),
+    "guide_mp4": ("導唱影片", "guide.mp4"),
+    "instrumental_mp4": ("伴奏影片", "instrumental.mp4"),
     "original": ("原始檔案", None),
     "lyrics": ("歌詞", "lyrics.lrc"),
     "meta": ("分析資料", "meta.json"),
@@ -57,7 +60,8 @@ def collect(song_id: str, kinds: list[str]) -> list[tuple[str, Path]]:
         if not candidate.exists():
             candidate = folder / (filename or "")
         if candidate.exists():
-            items.append((f"{label}.mp3", candidate))
+            suffix = Path(filename or "").suffix or ".mp3"
+            items.append((f"{label}{suffix}", candidate))
     return items
 
 
@@ -87,6 +91,9 @@ def build_zip(song_id: str, kinds: list[str]) -> tuple[io.BytesIO, str]:
             "  導唱人聲.mp3          = 分離出來的原始人聲\n"
             "  卡拉OK左右聲道.mp3    = 左聲道伴奏 / 右聲道人聲（卡拉 OK 機器可直接使用）\n"
             "  導唱混音.mp3          = 伴奏 + 30% 人聲\n"
+            "  卡拉OK影片.mp4        = 原影片 + 卡拉 OK 音軌（L=伴奏、R=人聲）\n"
+            "  導唱影片.mp4          = 原影片 + 導唱混音\n"
+            "  伴奏影片.mp4          = 原影片 + 純伴奏\n"
             "  原曲.*                = 你上傳的原始檔案\n"
         )
         zf.writestr(f"{name}/說明.txt", readme.encode("utf-8-sig"))

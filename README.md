@@ -55,6 +55,7 @@ python server.py --port 8770
 | **AI 人聲分離** | UVR MDX-Net ONNX 模型（卡拉 OK／伴奏 HQ3／伴奏 HQ2／人聲 FT 四種可選），長音訊自動分段並交叉淡化接合 |
 | **快速分離** | 內建相位頻譜法，不需模型、數秒完成，適合先試聽 |
 | **卡拉 OK 左右聲道** | 左聲道＝伴奏、右聲道＝人聲，一鍵匯出 `karaoke.mp3`，可直接餵給卡拉 OK 擴大機 |
+| **卡拉 OK 影片 (MP4)** | 上傳影片時，**分離完成後自動**把左右聲道音軌接回原影片，輸出 `karaoke.mp4`（影片不重新編碼，秒級完成）；換 KEY 會自動重做 |
 | **即時混音** | 人聲／伴奏各自 0–150% 音量，三種模式（卡拉 OK／純伴奏／導唱）即時切換 |
 | **升降 KEY** | ±12 半音，FFmpeg rubberband 變調不變速，結果快取不重算 |
 | **波形顯示** | 上傳後自動產生波形峰值，點波形直接跳段 |
@@ -204,8 +205,9 @@ KaraokeSplit/
 | `DELETE` | `/api/songs/<id>` | 刪除歌曲與所有成品 |
 | `POST` | `/api/songs/<id>/separate` | `{ "mode": "ai" \| "fast", "model": "karaoke" }` |
 | `POST` | `/api/songs/<id>/key` | `{ "semitones": 2 }`，可能回傳背景工作 |
+| `POST` | `/api/songs/<id>/mux` | `{ "kinds": ["karaoke"], "key": 0 }`，把音軌換回原影片輸出 MP4 |
 | `GET` | `/api/jobs/<jobId>` | 進度、步驟、日誌 |
-| `GET` | `/api/songs/<id>/export.zip?kinds=...` | 打包下載 |
+| `GET` | `/api/songs/<id>/export.zip?kinds=...` | 打包下載（`kinds` 可含 `karaoke_mp4`、`guide_mp4`、`instrumental_mp4`） |
 | `POST` | `/api/songs/<id>/export` | `{ "dest_dir": "D:\\我的歌", "kinds": [...] }` |
 | `GET` | `/api/system` | 引擎狀態、模型下載狀態、運算裝置（CUDA／DirectML／CPU） |
 | `POST` | `/api/device/refresh` | 重新偵測運算裝置 |

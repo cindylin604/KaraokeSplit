@@ -235,6 +235,41 @@ def extract_frame(src: str | Path, dst_png: str | Path, at_sec: float = 5.0) -> 
         return False
 
 
+def mux_video_with_audio(
+    video_src: str | Path,
+    audio_src: str | Path,
+    out_path: str | Path,
+    audio_bitrate: str = "192k",
+    copy_video: bool = True,
+) -> None:
+    """把分離後的音軌換進原影片，輸出 MP4（影片不重新編碼，秒級完成）。
+
+    - video_src 必須有影像串流
+    - 音軌以 AAC 編碼（卡拉 OK 機器、手機、播放器都支援）
+    - 影片較長時以 -shortest 對齊，避免尾巴靜音
+    """
+    info = probe(video_src)
+    if not info["has_video"]:
+        raise MediaError("這個檔案沒有影像串流，無法合成 MP4（請用音訊匯出）")
+
+    args = [
+        "-i", str(video_src),
+        "-i", str(audio_src),
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-c:a", "aac", "-b:a", audio_bitrate,
+        "-ar", "44100", "-ac", "2",
+        "-movflags", "+faststart",
+        "-shortest",
+    ]
+    if copy_video:
+        args += ["-c:v", "copy"]
+    else:
+        args += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
+    args.append(str(out_path))
+    ffmpeg(*args)
+
+
 def duration_of(path: str | Path) -> float:
     try:
         return probe(path)["duration"]

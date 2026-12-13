@@ -181,8 +181,85 @@ def _separate(job: dict) -> dict:
         "error": "",
     })
     library.save(meta)
+
+    # 上傳的是影片時，自動把卡拉 OK 音軌（L 伴奏 / R 人聲）塞回 MP4
+    if meta.get("has_video"):
+        progress(job, 0.97, "合成卡拉 OK MP4")
+        try:
+            built = mux_variants(sid, 0, ["karaoke", "guide"], log=lambda m: jobs.log_to(job["id"], m))
+            meta = library.load(sid) or meta
+            jobs.log_to(job["id"], "已自動產生：" + "、".join(built))
+        except Exception as exc:  # noqa: BLE001
+            jobs.log_to(job["id"], f"自動合成 MP4 失敗（不影響音檔）：{exc}")
+
     progress(job, 1.0, "完成")
     return {"status": "ready", "engine": result["engine"], "model": result["model"]}
+
+
+# ------------------------------------------------------------------ 影片合成
+
+# 可合成的影片版本：kind -> (輸出檔名, 對應音軌 key)
+VIDEO_VARIANTS: dict[str, tuple[str, str]] = {
+    "karaoke": ("karaoke.mp4", "karaoke"),       # L=伴奏 R=人聲
+    "guide": ("guide.mp4", "mix"),               # 伴奏 + 30% 人聲
+    "instrumental": ("instrumental.mp4", "instrumental"),
+    "vocals": ("vocals.mp4", "vocals"),
+}
+
+
+def _audio_for(song_id: str, key: int, audio_kind: str) -> Path:
+    prefix = f"key/{key:+d}/" if key else ""
+    return _song_path(song_id, f"{prefix}{audio_kind}.mp3")
+
+
+def mux_variants(song_id: str, key: int, kinds: list[str], log=print) -> list[str]:
+    """把指定音軌換回原影片，輸出 MP4（影片不重編碼）。回傳實際產生的檔名。"""
+    meta = library.load(song_id)
+    if meta is None:
+        raise RuntimeError("找不到這首歌")
+    if not meta.get("has_video"):
+        raise RuntimeError("這首歌沒有影像串流")
+
+    source_name = meta.get("source_file") or ""
+    source = _song_path(song_id, source_name)
+    if not source.exists():
+        raise RuntimeError("找不到原始影片檔")
+
+    folder = _song_path(song_id, f"key/{key:+d}") if key else _song_path(song_id, "")
+    built: list[str] = []
+    files = dict(meta.get("files") or {})
+
+    for kind in kinds:
+        if kind not in VIDEO_VARIANTS:
+            continue
+        out_name, audio_kind = VIDEO_VARIANTS[kind]
+        audio = _audio_for(song_id, key, audio_kind)
+        if not audio.exists():
+            log(f"略過 {out_name}：找不到 {audio.name}")
+            continue
+        target = folder / out_name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        log(f"合成 {out_name}（音軌：{audio.name}）")
+        media.mux_video_with_audio(source, audio, target)
+        built.append(out_name)
+        files[f"{kind}_mp4"] = (f"key/{key:+d}/{out_name}" if key else out_name)
+
+    if built:
+        meta = library.load(song_id) or meta
+        meta.setdefault("files", {}).update(files)
+        library.save(meta)
+    return built
+
+
+@jobs.handler("mux")
+def mux_job(job: dict) -> dict:
+    params = job.get("params") or {}
+    kinds = params.get("kinds") or ["karaoke"]
+    key = int(params.get("key", 0))
+    progress(job, 0.1, "合成 MP4")
+    built = mux_variants(job["song"], key, kinds, log=lambda m: jobs.log_to(job["id"], m))
+    progress(job, 1.0, "完成")
+    return {"built": built, "key": key}
 
 
 # ------------------------------------------------------------------ 變調階段
@@ -207,6 +284,13 @@ def ensure_key(song_id: str, semitones: int, job: dict | None = None) -> dict:
 
     if semitones == 0:
         # 原 KEY 直接用主資料夾的檔案，不另外複製一份
+        if meta.get("has_video") and not (_song_path(song_id, "karaoke.mp4")).exists():
+            try:
+                mux_variants(song_id, 0, ["karaoke"],
+                             log=lambda m: jobs.log_to(job["id"], m) if job else None)
+            except Exception as exc:  # noqa: BLE001
+                if job:
+                    jobs.log_to(job["id"], f"合成 MP4 失敗（不影響音檔）：{exc}")
         library.update(song_id, key=0)
         return {
             "key": 0,
@@ -244,6 +328,18 @@ def ensure_key(song_id: str, semitones: int, job: dict | None = None) -> dict:
         (folder / "mix.tmp.wav").unlink(missing_ok=True)
 
     prefix = f"key/{semitones:+d}/"
+
+    # 影片：換 KEY 後也要重做卡拉 OK MP4（音軌跟著新 KEY）
+    if meta.get("has_video") and not (folder / "karaoke.mp4").exists():
+        if job:
+            progress(job, 0.95, "合成卡拉 OK MP4")
+        try:
+            mux_variants(song_id, semitones, ["karaoke"],
+                         log=lambda m: jobs.log_to(job["id"], m) if job else None)
+        except Exception as exc:  # noqa: BLE001
+            if job:
+                jobs.log_to(job["id"], f"合成 MP4 失敗（不影響音檔）：{exc}")
+
     library.update(song_id, key=semitones)
     return {
         "key": semitones,

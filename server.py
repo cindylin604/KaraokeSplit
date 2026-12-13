@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend import config, devices, exporter, jobs, library, media, pipeline, separator  # noqa: F401
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
@@ -184,6 +184,7 @@ def get_song(sid: str) -> dict:
     meta["job_progress"] = active["progress"] if active else 0
     if meta.get("status") == "ready":
         prefix = f"key/{int(meta.get('key', 0)):+d}/" if meta.get("key") else ""
+        folder = library.song_dir(sid) / prefix
         meta["paths"] = {
             "instrumental": f"/api/media/{sid}/{prefix}instrumental.mp3",
             "vocals": f"/api/media/{sid}/{prefix}vocals.mp3",
@@ -192,7 +193,38 @@ def get_song(sid: str) -> dict:
             "source": f"/api/media/{sid}/{meta.get('source_file', '')}",
             "thumb": f"/api/media/{sid}/{meta.get('thumb')}" if meta.get("thumb") else "",
         }
+        # 影片合成結果（只有上傳影片時才有）
+        meta["videos"] = {}
+        for kind, filename in (("karaoke", "karaoke.mp4"),
+                               ("guide", "guide.mp4"),
+                               ("instrumental", "instrumental.mp4")):
+            if (folder / filename).exists():
+                meta["videos"][kind] = f"/api/media/{sid}/{prefix}{filename}"
     return meta
+
+
+@app.post("/api/songs/{sid}/mux")
+async def mux_video(sid: str, request: Request) -> dict:
+    """把分離後的音軌換回原影片，輸出卡拉 OK MP4。"""
+    meta = library.load(sid)
+    if meta is None:
+        raise HTTPException(404, "找不到歌曲")
+    if not meta.get("has_video"):
+        raise HTTPException(400, "這首歌沒有影像串流，無法合成 MP4")
+    if meta.get("status") != "ready":
+        raise HTTPException(409, "這首歌還沒完成分離")
+    if jobs.pending_for(sid):
+        raise HTTPException(409, "這首歌正在處理中")
+
+    body = await request.json() if (await request.body()) else {}
+    kinds = body.get("kinds") or ["karaoke"]
+    kinds = [k for k in kinds if k in pipeline.VIDEO_VARIANTS]
+    if not kinds:
+        raise HTTPException(400, f"不支援的影片類型，可用：{list(pipeline.VIDEO_VARIANTS)}")
+
+    key = int(body.get("key", meta.get("key", 0)))
+    job = jobs.submit("mux", sid, f"合成 MP4（{', '.join(kinds)}）", {"kinds": kinds, "key": key})
+    return {"job": job["id"], "kinds": kinds, "key": key}
 
 
 @app.patch("/api/songs/{sid}")

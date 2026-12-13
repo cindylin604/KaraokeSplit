@@ -292,6 +292,7 @@ async function openSong(song) {
   if (song.has_video) bits.push(`${song.width}×${song.height} 影片`);
   bits.push(`${song.audio_codec || '音訊'} · ${fmtTime(song.duration)}`);
   if (song.model) bits.push(song.model);
+  if (song.videos && song.videos.karaoke) bits.push('卡拉 OK MP4 ✓');
   $('#p-sub').textContent = bits.join(' · ');
 
   const badge = $('#p-badge');
@@ -340,6 +341,7 @@ async function openSong(song) {
     renderTime();
   }
   setupVideo(song);
+  updateMp4Controls(song);
 
   // 重新整理頁面時，若這首歌還有工作在跑，接回進度顯示
   if (song.job && !state.jobTimer) {
@@ -639,6 +641,65 @@ async function startSeparate(mode) {
 function selectedKinds() {
   return $$('.checks input:checked').map((i) => i.value);
 }
+
+/* ------------------------------------------------------------------ MP4 合成 */
+
+function updateMp4Controls(song) {
+  const btn = $('#btn-mp4');
+  const link = $('#link-mp4');
+  if (!btn || !link) return;
+
+  const videos = (song && song.videos) || {};
+  const canMux = !!(song && song.has_video && song.status === 'ready');
+  btn.disabled = !canMux;
+  btn.textContent = canMux
+    ? (videos.karaoke ? '重新合成卡拉 OK MP4' : '合成卡拉 OK MP4')
+    : '合成卡拉 OK MP4';
+  btn.title = canMux
+    ? '把分離後的音軌（L 伴奏 / R 人聲）換回原影片'
+    : '需要上傳影片並完成分離';
+
+  if (videos.karaoke) {
+    link.href = videos.karaoke;
+    link.download = (song.title || 'karaoke') + '.mp4';
+    link.hidden = false;
+    link.textContent = '下載卡拉 OK MP4';
+  } else {
+    link.hidden = true;
+    link.removeAttribute('href');
+  }
+}
+
+async function buildMp4() {
+  const song = state.song;
+  if (!song) return;
+  if (!song.has_video) {
+    setJob('無法合成 MP4', 0, '這首歌沒有影像串流');
+    return;
+  }
+  setJob('合成卡拉 OK MP4…', 0.05, '送出請求');
+  const res = await fetch(`/api/songs/${song.id}/mux`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kinds: ['karaoke'], key: state.key || 0 }),
+  });
+  if (!res.ok) {
+    setJob('合成失敗', 0, (await res.text()).slice(0, 200));
+    return;
+  }
+  const data = await res.json();
+  await pollJob(data.job, async () => {
+    const fresh = await (await fetch('/api/songs/' + song.id)).json();
+    state.song = fresh;
+    updateMp4Controls(fresh);
+    if (fresh.videos && fresh.videos.karaoke) {
+      setJob('MP4 已完成', 1, '可按「下載卡拉 OK MP4」');
+      setTimeout(hideJob, 2200);
+    }
+  });
+}
+
+$('#btn-mp4').addEventListener('click', buildMp4);
 
 $('#btn-ai').addEventListener('click', () => startSeparate('ai'));
 $('#btn-fast').addEventListener('click', () => startSeparate('fast'));

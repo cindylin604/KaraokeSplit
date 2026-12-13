@@ -124,23 +124,36 @@ def main() -> int:
         status, _, _, payload = call(base, song["paths"]["instrumental"], headers={"Range": "bytes=0-1023"})
         print(f"    變調後伴奏串流 HTTP {status}，{len(payload)} bytes")
 
-        print("[7] ZIP 匯出…")
+        print("[7] 合成卡拉 OK MP4（右聲道＝人聲）…")
+        _, muxres, _, _ = call(base, f"/api/songs/{sid}/mux", method="POST",
+                               body={"kinds": ["karaoke"], "key": song["key"]})
+        wait_job(base, muxres["job"], "合成 MP4")
+        _, song, _, _ = call(base, f"/api/songs/{sid}")
+        videos = song.get("videos") or {}
+        print(f"    videos={videos}")
+        if "karaoke" not in videos:
+            raise RuntimeError("沒有產生 karaoke.mp4")
+        status, _, headers, payload = call(base, videos["karaoke"],
+                                          headers={"Range": "bytes=0-2047"})
+        print(f"    MP4 串流 HTTP {status}，{len(payload)} bytes，type={headers.get('Content-Type')}")
+
+        print("[8] ZIP 匯出（含 MP4）…")
         status, _, headers, payload = call(
-            base, f"/api/songs/{sid}/export.zip?kinds=instrumental,vocals,karaoke,mix,original")
+            base, f"/api/songs/{sid}/export.zip?kinds=instrumental,vocals,karaoke,mix,karaoke_mp4,original")
         archive = zipfile.ZipFile(io.BytesIO(payload))
         names = archive.namelist()
         print(f"    HTTP {status}，{len(payload) / 1048576:.2f} MB，{len(names)} 個檔案")
         for name in names:
             print(f"      - {name}")
 
-        print("[8] 改標題／歌手／歌詞…")
+        print("[9] 改標題／歌手／歌詞…")
         _, patched, _, _ = call(base, f"/api/songs/{sid}", method="PATCH",
                                 body={"title": "測試曲", "artist": "測試歌手",
                                       "lyrics": "[00:01.00] 第一句\n[00:05.00] 第二句"})
         print(f"    標題={patched['title']} 歌手={patched['artist']} "
               f"歌詞行={len(patched['lyrics'].splitlines())}")
 
-        print("[9] 刪除歌曲…")
+        print("[10] 刪除歌曲…")
         call(base, f"/api/songs/{sid}", method="DELETE")
         _, listing, _, _ = call(base, "/api/songs")
         print(f"    剩餘歌曲 {len(listing['songs'])} 首")
