@@ -124,22 +124,23 @@ def main() -> int:
         status, _, _, payload = call(base, song["paths"]["instrumental"], headers={"Range": "bytes=0-1023"})
         print(f"    變調後伴奏串流 HTTP {status}，{len(payload)} bytes")
 
-        print("[7] 合成卡拉 OK MP4（右聲道＝人聲）…")
+        print("[7] 合成伴奏 MP4（左聲道伴奏內容）…")
         _, muxres, _, _ = call(base, f"/api/songs/{sid}/mux", method="POST",
-                               body={"kinds": ["karaoke"], "key": song["key"]})
+                               body={"kinds": ["instrumental"], "key": song["key"]})
         wait_job(base, muxres["job"], "合成 MP4")
         _, song, _, _ = call(base, f"/api/songs/{sid}")
         videos = song.get("videos") or {}
         print(f"    videos={videos}")
-        if "karaoke" not in videos:
-            raise RuntimeError("沒有產生 karaoke.mp4")
-        status, _, headers, payload = call(base, videos["karaoke"],
+        if "instrumental" not in videos:
+            raise RuntimeError("沒有產生 instrumental.mp4")
+        print(f"    primary_video={song.get('primary_video')}")
+        status, _, headers, payload = call(base, videos["instrumental"],
                                           headers={"Range": "bytes=0-2047"})
-        print(f"    MP4 串流 HTTP {status}，{len(payload)} bytes，type={headers.get('Content-Type')}")
+        print(f"    MP4 串流 HTTP {status}，{len(payload)} bytes")
 
         print("[8] ZIP 匯出（含 MP4）…")
         status, _, headers, payload = call(
-            base, f"/api/songs/{sid}/export.zip?kinds=instrumental,vocals,karaoke,mix,karaoke_mp4,original")
+            base, f"/api/songs/{sid}/export.zip?kinds=instrumental,vocals,karaoke,mix,instrumental_mp4,original")
         archive = zipfile.ZipFile(io.BytesIO(payload))
         names = archive.namelist()
         print(f"    HTTP {status}，{len(payload) / 1048576:.2f} MB，{len(names)} 個檔案")

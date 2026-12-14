@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>卡拉 OK 分離工作站</title>
-<link rel="stylesheet" href="/static/styles.css?v=5" />
+<link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
 <div class="app">
@@ -121,14 +121,15 @@
             <label><input type="checkbox" value="vocals" checked /> 導唱人聲</label>
             <label><input type="checkbox" value="karaoke" checked /> 卡拉 OK 左右聲道</label>
             <label><input type="checkbox" value="mix" checked /> 導唱混音</label>
-            <label><input type="checkbox" value="karaoke_mp4" checked /> 卡拉 OK 影片 (MP4)</label>
+            <label><input type="checkbox" value="instrumental_mp4" checked /> 伴奏影片 (MP4)</label>
+            <label><input type="checkbox" value="karaoke_mp4" /> 卡拉 OK 影片 (MP4)</label>
             <label><input type="checkbox" value="guide_mp4" /> 導唱影片 (MP4)</label>
             <label><input type="checkbox" value="original" checked /> 原曲</label>
             <label><input type="checkbox" value="lyrics" /> 歌詞</label>
           </div>
           <div class="row">
-            <button class="ghost" id="btn-mp4" title="把分離後的音軌換回原影片">合成卡拉 OK MP4</button>
-            <a class="ghost" id="link-mp4" href="#" hidden>下載 MP4</a>
+            <button class="ghost" id="btn-mp4" title="把伴奏音軌換回原影片">合成伴奏 MP4</button>
+            <a class="ghost" id="link-mp4" href="#" hidden>下載伴奏 MP4</a>
           </div>
           <div class="row">
             <button class="primary" id="btn-zip">下載 ZIP</button>
@@ -160,6 +161,6 @@
 </div>
 
 <video id="video" class="bgvideo" hidden playsinline></video>
-<script src="/static/app.js?v=5"></script>
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend import config, devices, exporter, jobs, library, media, pipeline, separator  # noqa: F401
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND = ROOT / "frontend"
@@ -195,11 +195,14 @@ def get_song(sid: str) -> dict:
         }
         # 影片合成結果（只有上傳影片時才有）
         meta["videos"] = {}
-        for kind, filename in (("karaoke", "karaoke.mp4"),
+        for kind, filename in (("instrumental", "instrumental.mp4"),
+                               ("karaoke", "karaoke.mp4"),
                                ("guide", "guide.mp4"),
-                               ("instrumental", "instrumental.mp4")):
+                               ("vocals", "vocals.mp4")):
             if (folder / filename).exists():
                 meta["videos"][kind] = f"/api/media/{sid}/{prefix}{filename}"
+        # 主要預設：伴奏 MP4（若尚未產生則退回卡拉 OK MP4）
+        meta["primary_video"] = meta["videos"].get("instrumental") or meta["videos"].get("karaoke", "")
     return meta
 
 
@@ -217,7 +220,7 @@ async def mux_video(sid: str, request: Request) -> dict:
         raise HTTPException(409, "這首歌正在處理中")
 
     body = await request.json() if (await request.body()) else {}
-    kinds = body.get("kinds") or ["karaoke"]
+    kinds = body.get("kinds") or list(pipeline.DEFAULT_VIDEO_KINDS)
     kinds = [k for k in kinds if k in pipeline.VIDEO_VARIANTS]
     if not kinds:
         raise HTTPException(400, f"不支援的影片類型，可用：{list(pipeline.VIDEO_VARIANTS)}")

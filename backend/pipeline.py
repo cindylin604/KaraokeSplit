@@ -182,11 +182,11 @@ def _separate(job: dict) -> dict:
     })
     library.save(meta)
 
-    # 上傳的是影片時，自動把卡拉 OK 音軌（L 伴奏 / R 人聲）塞回 MP4
+    # 上傳的是影片時，自動把「伴奏」音軌（卡拉 OK 左聲道內容）塞回 MP4
     if meta.get("has_video"):
-        progress(job, 0.97, "合成卡拉 OK MP4")
+        progress(job, 0.97, "合成伴奏 MP4")
         try:
-            built = mux_variants(sid, 0, ["karaoke", "guide"], log=lambda m: jobs.log_to(job["id"], m))
+            built = mux_variants(sid, 0, DEFAULT_VIDEO_KINDS, log=lambda m: jobs.log_to(job["id"], m))
             meta = library.load(sid) or meta
             jobs.log_to(job["id"], "已自動產生：" + "、".join(built))
         except Exception as exc:  # noqa: BLE001
@@ -199,12 +199,15 @@ def _separate(job: dict) -> dict:
 # ------------------------------------------------------------------ 影片合成
 
 # 可合成的影片版本：kind -> (輸出檔名, 對應音軌 key)
+# 預設輸出「伴奏」＝卡拉 OK 左聲道的內容（用 instrumental.mp3 保留立體聲，品質比單聲道左聲道好）
 VIDEO_VARIANTS: dict[str, tuple[str, str]] = {
-    "karaoke": ("karaoke.mp4", "karaoke"),       # L=伴奏 R=人聲
-    "guide": ("guide.mp4", "mix"),               # 伴奏 + 30% 人聲
-    "instrumental": ("instrumental.mp4", "instrumental"),
-    "vocals": ("vocals.mp4", "vocals"),
+    "instrumental": ("instrumental.mp4", "instrumental"),   # 伴奏（卡拉 OK 左聲道）
+    "karaoke": ("karaoke.mp4", "karaoke"),                 # L=伴奏 R=人聲
+    "guide": ("guide.mp4", "mix"),                         # 伴奏 + 30% 人聲
+    "vocals": ("vocals.mp4", "vocals"),                     # 純人聲（卡拉 OK 右聲道）
 }
+
+DEFAULT_VIDEO_KINDS = ["instrumental"]
 
 
 def _audio_for(song_id: str, key: int, audio_kind: str) -> Path:
@@ -254,7 +257,7 @@ def mux_variants(song_id: str, key: int, kinds: list[str], log=print) -> list[st
 @jobs.handler("mux")
 def mux_job(job: dict) -> dict:
     params = job.get("params") or {}
-    kinds = params.get("kinds") or ["karaoke"]
+    kinds = params.get("kinds") or DEFAULT_VIDEO_KINDS
     key = int(params.get("key", 0))
     progress(job, 0.1, "合成 MP4")
     built = mux_variants(job["song"], key, kinds, log=lambda m: jobs.log_to(job["id"], m))
@@ -284,9 +287,9 @@ def ensure_key(song_id: str, semitones: int, job: dict | None = None) -> dict:
 
     if semitones == 0:
         # 原 KEY 直接用主資料夾的檔案，不另外複製一份
-        if meta.get("has_video") and not (_song_path(song_id, "karaoke.mp4")).exists():
+        if meta.get("has_video") and not (_song_path(song_id, "instrumental.mp4")).exists():
             try:
-                mux_variants(song_id, 0, ["karaoke"],
+                mux_variants(song_id, 0, ["instrumental"],
                              log=lambda m: jobs.log_to(job["id"], m) if job else None)
             except Exception as exc:  # noqa: BLE001
                 if job:
@@ -329,12 +332,12 @@ def ensure_key(song_id: str, semitones: int, job: dict | None = None) -> dict:
 
     prefix = f"key/{semitones:+d}/"
 
-    # 影片：換 KEY 後也要重做卡拉 OK MP4（音軌跟著新 KEY）
-    if meta.get("has_video") and not (folder / "karaoke.mp4").exists():
+    # 影片：換 KEY 後也要重做伴奏 MP4（音軌跟著新 KEY）
+    if meta.get("has_video") and not (folder / "instrumental.mp4").exists():
         if job:
-            progress(job, 0.95, "合成卡拉 OK MP4")
+            progress(job, 0.95, "合成伴奏 MP4")
         try:
-            mux_variants(song_id, semitones, ["karaoke"],
+            mux_variants(song_id, semitones, ["instrumental"],
                          log=lambda m: jobs.log_to(job["id"], m) if job else None)
         except Exception as exc:  # noqa: BLE001
             if job:

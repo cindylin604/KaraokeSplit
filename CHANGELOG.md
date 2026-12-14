@@ -1,5 +1,22 @@
 # 更新紀錄
 
+## v1.2.1 — 預設改為「伴奏 MP4」
+
+### 變更
+- 上傳影片後**自動合成的是伴奏 MP4**（`instrumental.mp4`）——即卡拉 OK 左聲道的內容，保留立體聲。
+- 預設 API `POST /api/songs/<id>/mux` 的 `kinds` 改為 `["instrumental"]`。
+- `GET /api/songs/<id>` 新增 `primary_video`（優先伴奏 MP4，否則退回卡拉 OK MP4）。
+- 換 KEY 後自動重做的是 `instrumental.mp4`。
+- UI：「合成伴奏 MP4」／「下載伴奏 MP4」，匯出預設勾選「伴奏影片 (MP4)」。
+- 卡拉 OK 左右聲道 MP4（`karaoke.mp4`）仍然保留，按按鈕或勾選即可另外合成。
+
+### 驗證
+- MP4 音軌 vs 伴奏軌：包絡相關係數 **1.000**（延遲 0 ms）
+- MP4 音軌 vs 人聲軌：**0.642**（明顯較低）
+- 新工具 `tests/verify_mp4_audio.py` 可隨時重驗。
+
+---
+
 ## v1.2.0 — MP4 音軌回填（卡拉 OK 影片）
 
 ### 新增
